@@ -30,7 +30,8 @@ header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px so
 header .wrap{display:flex;align-items:center;gap:10px;height:56px}
 .brand{font-weight:700;font-size:17px;flex:none}
 .brand b{color:var(--acc)}
-#carSel{margin-left:auto;max-width:55%}
+#carSel{margin-left:auto;width:auto;max-width:60%;border:0;background:none;font-weight:600;font-size:16px;text-align:right;padding:8px 2px;color:var(--ink)}
+#carSel:disabled{opacity:1;color:var(--mut)}
 select,input,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--pan);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px;width:100%}
 select:focus,input:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
 button{font:inherit;cursor:pointer;border-radius:10px;min-height:44px;padding:0 16px;border:1px solid var(--line);background:var(--pan);color:var(--ink)}
@@ -45,19 +46,25 @@ button.danger{color:var(--acc)}
 .read{display:flex;align-items:baseline;gap:8px;margin:2px 0 6px}
 .read .big{font-size:clamp(56px,17vw,88px);font-weight:700;line-height:1;letter-spacing:-.02em}
 .read .unit{font-size:20px;font-weight:600;color:var(--mut)}
-.spark{display:block;width:100%;height:56px;margin:6px 0 14px}
+.spark{display:block;width:100%;height:56px;margin:4px 0 14px}
 .kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .kpis div{background:var(--bg);padding:10px 12px}
 .kpis small{display:block;font-size:13px;color:var(--mut)}
 .kpis span{font-size:17px;font-weight:600}
 .addbar{display:flex;gap:8px;margin:16px 0 6px}.addbar button{flex:1}
 h2{font-size:20px;line-height:1.2;margin:26px 0 10px}
-.mon{display:flex;justify-content:space-between;font-size:14px;color:var(--mut);padding:14px 0 6px;border-bottom:1px solid var(--line)}
+.mon{display:flex;width:100%;justify-content:space-between;align-items:center;gap:8px;font-size:14px;color:var(--mut);padding:14px 0 8px;min-height:44px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;text-align:left}
+.mon .mt{color:var(--ink);font-weight:600}.mon .mt i{display:inline-block;width:14px;font-style:normal;color:var(--mut);transition:transform .15s}.mon[aria-expanded=false] .mt i{transform:rotate(-90deg)}
+.mon small{font-weight:400;color:var(--mut);margin-left:6px}
 .row{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);cursor:pointer}
 .row:active{background:var(--pan)}
 .row .d{font-weight:600;font-size:15px;line-height:1.2}.row .d small{display:block;font-weight:400;color:var(--mut);font-size:13px}
 .row .m{font-size:15px}.row .m small{display:block;color:var(--mut);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.row .r{text-align:right;font-weight:600}.row .r small{display:block;font-weight:400;font-size:13px;color:var(--mut)}
+.row .r{text-align:right;font-weight:600;white-space:nowrap}.row .r small{font-weight:400;font-size:13px;color:var(--mut)}.row .r .sub{display:block;font-weight:400;font-size:13px;color:var(--mut)}
+.row.fuel{box-shadow:inset 3px 0 0 var(--acc);margin:0 -16px;padding:12px 16px;background:light-dark(#fdf3f2,#1f1615)}
+@media(min-width:712px){.row.fuel{margin:0;padding:12px 12px 12px 14px}}
+.mon .mt i{margin-right:4px}
+.sp-lab{display:flex;justify-content:space-between;font-size:13px;color:var(--mut);margin:10px 0 0}
 .tag{display:inline-block;font-size:12px;padding:1px 7px;border-radius:99px;border:1px solid var(--line);color:var(--mut);font-weight:500}
 .empty{padding:28px 0;color:var(--mut);text-align:center}
 .card{background:var(--pan);border-radius:14px;padding:16px;margin:16px 0}
@@ -126,6 +133,7 @@ textarea.csv{min-height:120px;font-size:13px;font-family:ui-monospace,monospace}
       <div class="lab" id="hLab">평균 연비</div>
       <div class="read"><span class="big num" id="hEff">–</span><span class="unit">km/L</span></div>
       <div class="note num" id="hCmp" style="margin-top:-2px"></div>
+      <div class="sp-lab"><span id="spLab"></span><span id="spLeg"></span></div>
       <svg class="spark" id="spark" viewBox="0 0 300 56" preserveAspectRatio="none" aria-hidden="true"></svg>
       <div class="kpis">
         <div><small>최근 연비</small><span class="num" id="hLast">–</span></div>
@@ -340,26 +348,31 @@ function renderFuel(car){
   $('#hMonth').textContent=n0(r.fu.filter(f=>f.date.slice(0,7)===ym).reduce((s,f)=>s+(+f.price||0),0))+'원';
   const lu=[...r.fu].sort(byDateDesc).find(f=>f.unit);$('#hUnit').textContent=lu?n0(lu.unit)+'원/L':'–';
   const sp=r.seg.slice(-12);
-  if(sp.length>1){const ys=sp.map(s=>s.eff),mn=Math.min(...ys),mx=Math.max(...ys),rg=(mx-mn)||1;
-    const pts=sp.map((s,i)=>[i/(sp.length-1)*300,50-(s.eff-mn)/rg*44]);
-    $('#spark').innerHTML=`<polyline points="${pts.map(p=>p.map(v=>v.toFixed(1)).join(',')).join(' ')}" fill="none" stroke="var(--acc)" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`}
+  $('#spLab').textContent=sp.length>1?`최근 ${sp.length}구간 연비`:'';$('#spLeg').textContent=sp.length>1&&ha?'점선: '+(lab.startsWith('최근 1년')?'1년 평균':'평균'):'';
+  if(sp.length>1){const ys=sp.map(s=>s.eff).concat(ha?[ha]:[]),mn=Math.min(...ys),mx=Math.max(...ys),rg=(mx-mn)||1,Yv=v=>50-(v-mn)/rg*44;
+    const pts=sp.map((s,i)=>[i/(sp.length-1)*300,Yv(s.eff)]);
+    $('#spark').innerHTML=(ha?`<line x1="0" x2="300" y1="${Yv(ha).toFixed(1)}" y2="${Yv(ha).toFixed(1)}" stroke="var(--mut)" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>`:'')+`<polyline points="${pts.map(p=>p.map(v=>v.toFixed(1)).join(',')).join(' ')}" fill="none" stroke="var(--acc)" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`}
   else $('#spark').innerHTML=`<line x1="0" y1="50" x2="300" y2="50" stroke="var(--line)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-dasharray="4 4"/>`;
   const flt=S.flt||'all',oa=odoAsc(car.id),md=monthDist(car.id);
   const items=Object.values(S.logs).filter(l=>l.car===car.id&&(l.type==='fuel'||l.type==='trip')&&(flt==='all'||l.type===flt)).sort(byDateDesc);
   if(!items.length){L.innerHTML=flt==='trip'?'<div class="empty">주행 기록이 없어요.<br>출퇴근할 때 계기판 누적거리만 넣으면 돼요.</div>':'<div class="empty">아직 주유 기록이 없어요.<br>가득 주유를 두 번 기록하면 연비가 나와요.</div>';return}
-  const fasc=r.fu;let out='',cur='';
-  for(const f of items){
-    const m=f.date.slice(0,7);
-    if(m!==cur){cur=m;const tot=r.fu.filter(x=>x.date.slice(0,7)===m).reduce((s,x)=>s+(+x.price||0),0);out+=`<div class="mon"><span>${m.slice(0,4)}년 ${+m.slice(5)}월</span><span class="num">${md[m]?n0(md[m])+' km · ':''}${n0(tot)}원</span></div>`}
-    const dt=new Date(f.date+'T00:00'),dcol=`<div class="d num">${+f.date.slice(5,7)}.${+f.date.slice(8)}<small>${WD[dt.getDay()]}요일</small></div>`;
-    if(f.type==='trip'){const i=oa.indexOf(f),gap=i>0?f.odo-oa[i-1].odo:null;
-      out+=`<div class="row" data-id="${esc(f.id)}">${dcol}<div class="m"><b>주행</b>${f.memo?' · '+esc(f.memo):''}<small class="num">누적 ${n0(f.odo)} km</small></div><div class="r num">${gap!=null?'+'+n0(gap)+'<small>km</small>':''}</div></div>`;continue}
-    const i=fasc.indexOf(f),prev=i>0?fasc[i-1]:null,gap=prev?f.odo-prev.odo:null;
-    const e=r.eff[f.id];
-    out+=`<div class="row" data-id="${esc(f.id)}">${dcol}
-      <div class="m"><b class="num">${n0(f.price||0)}원</b> · <span class="num">${f1(+f.liters||0)}L</span>${f.unit?` · <span class="num">${n0(f.unit)}원/L</span>`:''}
-      <small><span class="num">${n0(f.odo)} km</span>${gap!=null?` · 주유 간 ${n0(gap)} km`:''}${f.memo?' · '+esc(f.memo):''}</small></div>
-      <div class="r num">${e?f1(e)+'<small>km/L</small>':f.missed?'<span class="tag">누락 후</span>':f.full?'<span class="tag">가득</span>':'<span class="tag">부분</span>'}</div></div>`
+  const fasc=r.fu,months=[...new Set(items.map(f=>f.date.slice(0,7)))],recent=new Set(months.slice(0,2));
+  S.mopen=S.mopen||{};const isOpen=m=>m in S.mopen?S.mopen[m]:recent.has(m);
+  let out='';
+  for(const m of months){
+    const its=items.filter(f=>f.date.slice(0,7)===m),open=isOpen(m),tot=r.fu.filter(x=>x.date.slice(0,7)===m).reduce((t,x)=>t+(+x.price||0),0);
+    out+=`<button type="button" class="mon" data-m="${m}" aria-expanded="${open}"><span class="mt"><i>▾</i>${m.slice(0,4)}년 ${+m.slice(5)}월<small>${its.length}건</small></span><span class="num">${md[m]?n0(md[m])+' km · ':''}${n0(tot)}원</span></button>`;
+    if(!open)continue;
+    for(const f of its){
+      const dt=new Date(f.date+'T00:00'),dcol=`<div class="d num">${+f.date.slice(5,7)}.${+f.date.slice(8)}<small>${WD[dt.getDay()]}요일</small></div>`;
+      if(f.type==='trip'){const i=oa.indexOf(f),gap=i>0?f.odo-oa[i-1].odo:null;
+        out+=`<div class="row" data-id="${esc(f.id)}">${dcol}<div class="m"><b>주행</b>${f.memo?' · '+esc(f.memo):''}<small class="num">누적 ${n0(f.odo)} km</small></div><div class="r num">${gap!=null?'+'+n0(gap)+'<small> km</small>':''}</div></div>`;continue}
+      const i=fasc.indexOf(f),prev=i>0?fasc[i-1]:null,gap=prev?f.odo-prev.odo:null,e=r.eff[f.id];
+      out+=`<div class="row fuel" data-id="${esc(f.id)}">${dcol}
+        <div class="m"><b class="num">${n0(f.price||0)}원</b> · <span class="num">${f1(+f.liters||0)}L</span>
+        <small><span class="num">${f.unit?n0(f.unit)+'원/L · ':''}누적 ${n0(f.odo)} km</span>${f.memo?' · '+esc(f.memo):''}</small></div>
+        <div class="r num">${e?f1(e)+'<small> km/L</small>':f.missed?'<span class="tag">누락 후</span>':f.full?'<span class="tag">가득</span>':'<span class="tag">부분</span>'}${gap!=null?`<span class="sub">${n0(gap)} km 구간</span>`:''}</div></div>`
+    }
   }
   L.innerHTML=out;
 }
@@ -597,7 +610,8 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{S.view=b.datas
   document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+S.view));window.scrollTo(0,0);if(S.view==='stats')drawChart()});
 $('#addFuel').onclick=()=>openFuel();
 $('#addMaint').onclick=()=>openMaint();
-$('#fuelList').onclick=e=>{const r=e.target.closest('.row'),l=r&&S.logs[r.dataset.id];if(l)(l.type==='trip'?openTrip:openFuel)(l)};
+$('#fuelList').onclick=e=>{const mb=e.target.closest('.mon');if(mb){S.mopen=S.mopen||{};S.mopen[mb.dataset.m]=mb.getAttribute('aria-expanded')!=='true';render();return}
+  const r=e.target.closest('.row'),l=r&&S.logs[r.dataset.id];if(l)(l.type==='trip'?openTrip:openFuel)(l)};
 $('#addTrip').onclick=()=>openTrip();
 $('#yrSel').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.year=b.dataset.y;render()};
 $('#flt').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.flt=b.dataset.f;$('#flt').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));render()};
