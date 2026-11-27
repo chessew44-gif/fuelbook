@@ -1,5 +1,5 @@
 // 주유 기록부 오프라인 캐시. 앱 파일을 고치면 VERSION 숫자를 올려 주세요.
-const VERSION = 'fuelbook-v3';
+const VERSION = 'fuelbook-v4';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
