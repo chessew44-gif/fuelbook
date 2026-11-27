@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#d6281c">
+<title>주유 기록부</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<style>
+/* VOICE: 계기판처럼 담백하고 정확한 개인 도구. 광고 없는 조용함.
+   IDEA: 주유소 영수증 + 트립 컴퓨터. 큰 숫자 하나(평균 연비)가 화면을 끈다.
+   PICTURE: 첫 화면 상단의 큰 연비 판독값과 최근 구간 연비 스파크라인.
+   COLOUR and TYPE: 흰 바탕/깊은 먹색 밤, 주유기 빨강 하나. IBM Plex Sans KR, 숫자는 tabular.
+   LAYOUT: 휴대폰 한 열, 하단 탭(주유·통계·정비·설정), 기록은 시트로 입력. */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#111214);--ink:light-dark(#141414,#ececea);--mut:light-dark(#696966,#9b9b97);
+--pan:light-dark(#f3f3f1,#1b1c1f);--line:light-dark(#e3e3df,#2c2d31);--acc:light-dark(#d6281c,#ff5b4b);
+--accInk:#fff;--ok:light-dark(#1d6b4a,#5fc79a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans KR",system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.wrap{max-width:680px;margin:0 auto;padding:0 16px}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+header .wrap{display:flex;align-items:center;gap:10px;height:56px}
+.brand{font-weight:700;font-size:17px;flex:none}
+.brand b{color:var(--acc)}
+#carSel{margin-left:auto;max-width:55%}
+select,input,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--pan);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px;width:100%}
+select:focus,input:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button{font:inherit;cursor:pointer;border-radius:10px;min-height:44px;padding:0 16px;border:1px solid var(--line);background:var(--pan);color:var(--ink)}
+button.pri{background:var(--acc);color:var(--accInk);border-color:var(--acc);font-weight:600}
+button.ghost{background:none;border-color:transparent;color:var(--mut)}
+button.danger{color:var(--acc)}
+.note{font-size:14px;color:var(--mut)}
+#banner{display:none;margin:12px 0 0;padding:10px 12px;border-radius:10px;background:var(--pan);font-size:14px;border-left:3px solid var(--acc)}
+.view{display:none}.view.on{display:block}
+.hero{padding:22px 0 18px}
+.hero .lab{font-size:14px;color:var(--mut)}
+.read{display:flex;align-items:baseline;gap:8px;margin:2px 0 6px}
+.read .big{font-size:clamp(56px,17vw,88px);font-weight:700;line-height:1;letter-spacing:-.02em}
+.read .unit{font-size:20px;font-weight:600;color:var(--mut)}
+.spark{display:block;width:100%;height:56px;margin:6px 0 14px}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.kpis div{background:var(--bg);padding:10px 12px}
+.kpis small{display:block;font-size:13px;color:var(--mut)}
+.kpis span{font-size:17px;font-weight:600}
+.addbar{display:flex;gap:8px;margin:16px 0 6px}.addbar button{flex:1}
+h2{font-size:20px;line-height:1.2;margin:26px 0 10px}
+.mon{display:flex;justify-content:space-between;font-size:14px;color:var(--mut);padding:14px 0 6px;border-bottom:1px solid var(--line)}
+.row{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.row:active{background:var(--pan)}
+.row .d{font-weight:600;font-size:15px;line-height:1.2}.row .d small{display:block;font-weight:400;color:var(--mut);font-size:13px}
+.row .m{font-size:15px}.row .m small{display:block;color:var(--mut);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .r{text-align:right;font-weight:600}.row .r small{display:block;font-weight:400;font-size:13px;color:var(--mut)}
+.tag{display:inline-block;font-size:12px;padding:1px 7px;border-radius:99px;border:1px solid var(--line);color:var(--mut);font-weight:500}
+.empty{padding:28px 0;color:var(--mut);text-align:center}
+.card{background:var(--pan);border-radius:14px;padding:16px;margin:16px 0}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.stat{background:var(--pan);border-radius:12px;padding:12px}
+.stat small{display:block;color:var(--mut);font-size:13px}.stat span{font-size:20px;font-weight:600}
+.fig{position:relative;min-height:240px;margin:6px 0}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.ax{font-size:12px;fill:var(--mut);font-family:inherit}
+.bars .b{display:grid;grid-template-columns:62px minmax(0,1fr) 84px;gap:10px;align-items:center;font-size:14px;padding:4px 0}
+.bars .t{height:14px;background:var(--pan);border-radius:4px;overflow:hidden}.bars .t i{display:block;height:100%;background:var(--acc);border-radius:4px}
+.bars .v{text-align:right}
+.mi{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:12px 0;border-bottom:1px solid var(--line)}
+.mi b{font-weight:600}.mi .s{text-align:right}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}
+.chips button{min-height:36px;padding:0 12px;font-size:14px;border-radius:99px}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#flt{margin:18px 0 0}
+.row .m b{font-weight:600}
+.car{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
+.car .n{flex:1}.car .n small{display:block;color:var(--mut);font-size:13px}
+.car button{min-height:38px;padding:0 12px;font-size:14px}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav .wrap{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:0}
+nav button{border:0;background:none;border-radius:0;min-height:60px;font-size:13px;color:var(--mut);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+nav button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8}
+nav button[aria-current=page]{color:var(--acc);font-weight:600}
+dialog{border:0;padding:0;background:var(--bg);color:var(--ink);width:min(560px,100%);max-height:92vh;border-radius:18px 18px 0 0;margin:auto auto 0}
+dialog::backdrop{background:rgb(0 0 0/.45)}
+@media(min-width:620px){dialog{border-radius:18px;margin:auto}}
+.sheet{padding:18px 16px 20px;display:grid;gap:12px}
+.sheet h3{margin:0;font-size:19px}
+.fl label{display:block;font-size:14px;color:var(--mut);margin:0 0 4px}
+.tri{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+input.auto{border-style:dashed;color:var(--mut)}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px;font-size:15px}
+.chk input{width:22px;height:22px;min-height:0;accent-color:var(--acc)}
+.acts{display:flex;gap:8px}.acts .pri{flex:1}
+.hint{font-size:13px;color:var(--mut);margin-top:4px}.hint.warn{color:var(--acc)}
+#toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;z-index:20;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw}
+#toast.on{opacity:1}
+textarea.csv{min-height:120px;font-size:13px;font-family:ui-monospace,monospace}
+@media(prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><div class="brand"><b>●</b> 주유 기록부</div><select id="carSel" aria-label="차량 선택"></select></div></header>
+
+<main class="wrap">
+<div id="banner"></div>
+
+<section id="v-fuel" class="view on">
+  <div id="onboard" class="card" style="display:none">
+    <h3 style="margin:0 0 6px">차부터 등록해요</h3>
+    <p class="note" style="margin:0 0 12px">나중에 새 차를 사면 설정에서 추가하면 돼요. 기록은 차마다 따로 쌓여요.</p>
+    <div class="grid2"><input id="obName" placeholder="차 이름 (예: 아반떼)"><select id="obFuel"><option>휘발유</option><option>경유</option><option>LPG</option><option>하이브리드</option></select></div>
+    <button class="pri" id="obGo" style="width:100%;margin-top:10px">시작하기</button>
+  </div>
+  <div id="fuelMain">
+    <div class="hero">
+      <div class="lab">평균 연비 · 가득 주유 구간 기준</div>
+      <div class="read"><span class="big num" id="hEff">–</span><span class="unit">km/L</span></div>
+      <svg class="spark" id="spark" viewBox="0 0 300 56" preserveAspectRatio="none" aria-hidden="true"></svg>
+      <div class="kpis">
+        <div><small>최근 연비</small><span class="num" id="hLast">–</span></div>
+        <div><small>이번 달 유류비</small><span class="num" id="hMonth">–</span></div>
+        <div><small>최근 단가</small><span class="num" id="hUnit">–</span></div>
+      </div>
+      <div class="addbar"><button class="pri" id="addFuel">+ 주유</button><button id="addTrip">+ 주행</button></div>
+    </div>
+    <div class="chips" id="flt"><button type="button" data-f="all" aria-pressed="true">전체</button><button type="button" data-f="fuel">주유</button><button type="button" data-f="trip">주행</button></div>
+    <div id="fuelList"></div>
+  </div>
+</section>
+
+<section id="v-stats" class="view">
+  <h2>통계</h2>
+  <div class="grid2" id="statGrid"></div>
+  <h2>구간 연비 추이</h2>
+  <div class="fig"><svg id="effChart" role="img" aria-label="구간별 연비 그래프"></svg></div>
+  <p class="note" id="effNote"></p>
+  <h2>월별 유류비 <span class="note">최근 12개월</span></h2>
+  <div class="bars" id="monthBars"></div>
+  <h2>월별 주행거리</h2>
+  <div class="bars" id="distBars"></div>
+  <h2>월별 주유량</h2>
+  <div class="bars" id="litBars"></div>
+</section>
+
+<section id="v-maint" class="view">
+  <h2>정비</h2>
+  <div class="addbar"><button class="pri" id="addMaint">+ 정비 기록</button></div>
+  <div id="maintStatus"></div>
+  <h2>전체 기록</h2>
+  <div id="maintList"></div>
+</section>
+
+<section id="v-set" class="view">
+  <h2>차량</h2>
+  <div id="carList"></div>
+  <div class="card">
+    <div class="grid2"><input id="ncName" placeholder="새 차 이름"><select id="ncFuel"><option>휘발유</option><option>경유</option><option>LPG</option><option>하이브리드</option></select></div>
+    <button id="ncGo" style="width:100%;margin-top:10px">차량 추가</button>
+  </div>
+  <h2>백업</h2>
+  <p class="note">언제든 내 기록을 CSV로 들고 나갈 수 있어요. 엑셀·구글 시트에서 바로 열려요.</p>
+  <div class="addbar"><button id="expBtn">CSV 내보내기</button><button id="cpyBtn">CSV 복사</button></div>
+  <div class="addbar"><button id="impBtn">CSV 불러오기</button><input type="file" id="impFile" accept=".csv,text/csv" hidden></div>
+  <p class="note" id="impNote"></p>
+  <h2>저장 위치</h2>
+  <p class="note" id="storeNote">확인 중…</p>
+</section>
+</main>
+
+<nav><div class="wrap">
+  <button data-v="fuel" aria-current="page"><svg viewBox="0 0 24 24"><path d="M4 20V5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v15M3 20h12M6 8h6M14 9h2l3 3v6a1.5 1.5 0 0 1-3 0v-3h-2"/></svg>주유</button>
+  <button data-v="stats"><svg viewBox="0 0 24 24"><path d="M4 20h16M7 16v-5M12 16V7M17 16v-8"/></svg>통계</button>
+  <button data-v="maint"><svg viewBox="0 0 24 24"><path d="M14.5 5.5a4 4 0 0 0 4.9 4.9L20 11l-9 9-3-3 9-9-.6-.6a4 4 0 0 0-4.9-4.9l2.5 2.5-2 2-2.5-2.5"/></svg>정비</button>
+  <button data-v="set"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>설정</button>
+</div></nav>
+
+<dialog id="dlg"><form class="sheet" id="frm" method="dialog"></form></dialog>
+<dialog id="cfm"><div class="sheet"><h3 id="cfmT"></h3><p class="note" id="cfmB" style="margin:0"></p><div class="acts"><button type="button" id="cfmNo">취소</button><button type="button" class="pri" id="cfmYes">확인</button></div></div></dialog>
+<div id="toast" role="status"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const n0=v=>Math.round(v).toLocaleString('ko-KR');
+const f1=v=>(Math.round(v*10)/10).toFixed(1);
+const pad=n=>String(n).padStart(2,'0');
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const WD='일월화수목금토';
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const S={cars:{},logs:{},prefs:{},mode:'loading',view:'fuel'};
+let db=null,dl=null;
+const chains={};
+let tt;
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2600)}
+function banner(m){const b=$('#banner');b.textContent=m||'';b.style.display=m?'block':'none'}
+
+/* ---------- storage ---------- */
+const LK='fuelbook.local.v1';
+function loadLocal(){try{const j=JSON.parse(localStorage.getItem(LK)||'{}');S.cars=j.cars||{};S.logs=j.logs||{};S.prefs=j.prefs||{}}catch(e){}}
+function saveLocal(){try{localStorage.setItem(LK,JSON.stringify({cars:S.cars,logs:S.logs,prefs:S.prefs}))}catch(e){toast('이 브라우저에 저장하지 못했어요')}}
+function dbErr(e){const c=e&&e.code;
+  if(c==='quota_exceeded')toast('저장 공간이 가득 찼어요. 오래된 기록을 정리해 주세요');
+  else if(c==='invalid_argument')toast('저장하지 못했어요 (권한 또는 형식)');
+  else toast('저장이 잠시 안 됐어요. 다시 시도해 주세요')}
+function put(coll,id,obj){
+  if(coll==='meta')S.prefs=obj;else S[coll][id]={...obj,id};
+  if(S.mode==='db'){const k=coll+'/'+id;
+    chains[k]=(chains[k]||Promise.resolve()).then(()=>db.collection(coll).doc(id).set(obj)).catch(e=>{
+      if(e&&e.code==='unavailable')return new Promise(r=>setTimeout(r,600+Math.random()*600)).then(()=>db.collection(coll).doc(id).set(obj)).catch(dbErr);dbErr(e)});
+    return chains[k]}
+  if(S.mode==='local')saveLocal();render();return Promise.resolve()}
+function del(coll,id){delete S[coll][id];
+  if(S.mode==='db'){const k=coll+'/'+id;chains[k]=(chains[k]||Promise.resolve()).then(()=>db.collection(coll).doc(id).delete()).catch(dbErr)}
+  else if(S.mode==='local')saveLocal();render()}
+function strip(o){const c={...o};delete c.id;return c}
+
+function backupNag(){
+  const n=Object.keys(S.logs).length;if(!n){banner('');return}
+  const lb=S.prefs.lastBackup,days=lb?Math.floor((Date.now()-lb)/864e5):null;
+  if(days===null)banner('아직 백업한 적이 없어요. 설정 → CSV 내보내기로 한 번 받아 두세요.');
+  else if(days>=30)banner(`마지막 백업이 ${days}일 전이에요. 설정에서 CSV를 새로 받아 두세요.`);
+  else banner('');
+}
+async function boot(){
+  S.mode='local';loadLocal();S.loadedCars=true;render();backupNag();
+  try{if(navigator.storage&&navigator.storage.persist){const ok=await navigator.storage.persist();S.persist=ok;render()}}catch(e){}
+  if('serviceWorker' in navigator&&location.protocol==='https:'){try{await navigator.serviceWorker.register('sw.js')}catch(e){}}
+}
+
+/* ---------- derived ---------- */
+function carList(){return Object.values(S.cars).sort((a,b)=>(a.retired?1:0)-(b.retired?1:0)||(a.ts||0)-(b.ts||0))}
+function activeCar(){const c=S.cars[S.prefs.activeCar];if(c)return c;const l=carList();return l[0]||null}
+function logsOf(cid,type){return Object.values(S.logs).filter(l=>l.car===cid&&l.type===type)}
+function byDateDesc(a,b){return b.date<a.date?-1:b.date>a.date?1:(b.odo||0)-(a.odo||0)}
+function calc(cid){
+  const fu=logsOf(cid,'fuel').sort((a,b)=>(a.odo-b.odo)||(a.date<b.date?-1:1));
+  const seg=[],eff={};let last=null,accL=0,accC=0;
+  for(const f of fu){
+    if(f.missed){last=f.full?f:null;accL=0;accC=0;continue}
+    if(!last){if(f.full){last=f;accL=0;accC=0}continue}
+    accL+=+f.liters||0;accC+=+f.price||0;
+    if(f.full){const d=f.odo-last.odo;if(d>0&&accL>0){const e=d/accL;eff[f.id]=e;seg.push({id:f.id,date:f.date,eff:e,dist:d,liters:accL,cost:accC})}last=f;accL=0;accC=0}
+  }
+  const sd=seg.reduce((s,x)=>s+x.dist,0),sl=seg.reduce((s,x)=>s+x.liters,0),sc=seg.reduce((s,x)=>s+x.cost,0);
+  return{fu,seg,eff,avg:sl?sd/sl:null,cpk:sd?sc/sd:null}
+}
+function odoAsc(cid){return Object.values(S.logs).filter(l=>l.car===cid).sort((a,b)=>(a.odo-b.odo)||(a.date<b.date?-1:a.date>b.date?1:0))}
+function monthDist(cid){const a=odoAsc(cid),m={};for(let i=1;i<a.length;i++){const d=a[i].odo-a[i-1].odo,k=a[i].date.slice(0,7);if(d>0)m[k]=(m[k]||0)+d}return m}
+function maxOdo(cid){return Object.values(S.logs).filter(l=>l.car===cid).reduce((m,l)=>Math.max(m,+l.odo||0),0)}
+
+/* ---------- render ---------- */
+function render(){
+  const cars=carList(),car=activeCar();
+  $('#carSel').innerHTML=cars.length?cars.map(c=>`<option value="${esc(c.id)}"${car&&c.id===car.id?' selected':''}>${esc(c.name)}${c.retired?' (보관)':''}</option>`).join(''):'<option>차량 없음</option>';
+  $('#carSel').disabled=!cars.length;
+  const ready=S.loadedCars;
+  $('#onboard').style.display=ready&&!cars.length?'block':'none';
+  $('#fuelMain').style.display=cars.length?'block':(ready?'none':'block');
+  renderFuel(car);renderStats(car);renderMaint(car);renderSet(cars,car);
+  if(S.mode==='local')backupNag();
+  const lb=S.prefs.lastBackup;
+  $('#storeNote').textContent='기록은 이 폰의 이 브라우저 안에만 있어요. 서버로 아무것도 안 보내요. 크롬 "사이트 데이터 삭제"나 폰 교체 때 사라지니 CSV 백업을 받아 두세요. 새 폰에선 CSV 불러오기로 그대로 옮겨져요.'+(S.persist?' (브라우저가 자동으로 지우지 않도록 보호 설정됨)':'')+(lb?` 마지막 백업: ${new Date(lb).toLocaleDateString('ko-KR')}`:' 아직 백업 안 함.');
+}
+function renderFuel(car){
+  const L=$('#fuelList');
+  if(!car){L.innerHTML=S.loadedCars?'':'<div class="empty">불러오는 중…</div>';['#hEff','#hLast','#hMonth','#hUnit'].forEach(s=>$(s).textContent='–');$('#spark').innerHTML='';return}
+  const r=calc(car.id);
+  $('#hEff').textContent=r.avg?f1(r.avg):'–';
+  const ls=r.seg[r.seg.length-1];$('#hLast').textContent=ls?f1(ls.eff)+' km/L':'–';
+  const ym=today().slice(0,7);
+  $('#hMonth').textContent=n0(r.fu.filter(f=>f.date.slice(0,7)===ym).reduce((s,f)=>s+(+f.price||0),0))+'원';
+  const lu=[...r.fu].sort(byDateDesc).find(f=>f.unit);$('#hUnit').textContent=lu?n0(lu.unit)+'원/L':'–';
+  const sp=r.seg.slice(-12);
+  if(sp.length>1){const ys=sp.map(s=>s.eff),mn=Math.min(...ys),mx=Math.max(...ys),rg=(mx-mn)||1;
+    const pts=sp.map((s,i)=>[i/(sp.length-1)*300,50-(s.eff-mn)/rg*44]);
+    $('#spark').innerHTML=`<polyline points="${pts.map(p=>p.map(v=>v.toFixed(1)).join(',')).join(' ')}" fill="none" stroke="var(--acc)" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`}
+  else $('#spark').innerHTML=`<line x1="0" y1="50" x2="300" y2="50" stroke="var(--line)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-dasharray="4 4"/>`;
+  const flt=S.flt||'all',oa=odoAsc(car.id),md=monthDist(car.id);
+  const items=Object.values(S.logs).filter(l=>l.car===car.id&&(l.type==='fuel'||l.type==='trip')&&(flt==='all'||l.type===flt)).sort(byDateDesc);
+  if(!items.length){L.innerHTML=flt==='trip'?'<div class="empty">주행 기록이 없어요.<br>출퇴근할 때 계기판 누적거리만 넣으면 돼요.</div>':'<div class="empty">아직 주유 기록이 없어요.<br>가득 주유를 두 번 기록하면 연비가 나와요.</div>';return}
+  const fasc=r.fu;let out='',cur='';
+  for(const f of items){
+    const m=f.date.slice(0,7);
+    if(m!==cur){cur=m;const tot=r.fu.filter(x=>x.date.slice(0,7)===m).reduce((s,x)=>s+(+x.price||0),0);out+=`<div class="mon"><span>${m.slice(0,4)}년 ${+m.slice(5)}월</span><span class="num">${md[m]?n0(md[m])+' km · ':''}${n0(tot)}원</span></div>`}
+    const dt=new Date(f.date+'T00:00'),dcol=`<div class="d num">${+f.date.slice(5,7)}.${+f.date.slice(8)}<small>${WD[dt.getDay()]}요일</small></div>`;
+    if(f.type==='trip'){const i=oa.indexOf(f),gap=i>0?f.odo-oa[i-1].odo:null;
+      out+=`<div class="row" data-id="${esc(f.id)}">${dcol}<div class="m"><b>주행</b>${f.memo?' · '+esc(f.memo):''}<small class="num">누적 ${n0(f.odo)} km</small></div><div class="r num">${gap!=null?'+'+n0(gap)+'<small>km</small>':''}</div></div>`;continue}
+    const i=fasc.indexOf(f),prev=i>0?fasc[i-1]:null,gap=prev?f.odo-prev.odo:null;
+    const e=r.eff[f.id];
+    out+=`<div class="row" data-id="${esc(f.id)}">${dcol}
+      <div class="m"><b class="num">${n0(f.price||0)}원</b> · <span class="num">${f1(+f.liters||0)}L</span>${f.unit?` · <span class="num">${n0(f.unit)}원/L</span>`:''}
+      <small><span class="num">${n0(f.odo)} km</span>${gap!=null?` · 주유 간 ${n0(gap)} km`:''}${f.memo?' · '+esc(f.memo):''}</small></div>
+      <div class="r num">${e?f1(e)+'<small>km/L</small>':f.missed?'<span class="tag">누락 후</span>':f.full?'<span class="tag">가득</span>':'<span class="tag">부분</span>'}</div></div>`
+  }
+  L.innerHTML=out;
+}
+function renderStats(car){
+  const G=$('#statGrid');
+  if(!car){G.innerHTML='';['#monthBars','#distBars','#litBars'].forEach(x=>$(x).innerHTML='');drawChart();return}
+  const r=calc(car.id),fu=r.fu;
+  const cost=fu.reduce((s,f)=>s+(+f.price||0),0),lit=fu.reduce((s,f)=>s+(+f.liters||0),0);
+  const oa=odoAsc(car.id),dist=oa.length>1?oa[oa.length-1].odo-oa[0].odo:0;
+  const best=r.seg.length?r.seg.reduce((a,b)=>b.eff>a.eff?b:a):null;
+  const st=[['평균 연비',r.avg?f1(r.avg)+' km/L':'–'],['km당 유류비',r.cpk?n0(r.cpk)+'원':'–'],['기록된 주행',n0(dist)+' km'],['총 유류비',n0(cost)+'원'],['평균 단가',lit?n0(cost/lit)+'원/L':'–'],['주유 횟수',fu.length+'회'],['최고 구간 연비',best?f1(best.eff)+' km/L':'–'],['현재 누적',n0(maxOdo(car.id))+' km']];
+  G.innerHTML=st.map(([k,v])=>`<div class="stat"><small>${k}</small><span class="num">${v}</span></div>`).join('');
+  const d=new Date(),ms=[];for(let i=11;i>=0;i--){const x=new Date(d.getFullYear(),d.getMonth()-i,1);ms.push(x.getFullYear()+'-'+pad(x.getMonth()+1))}
+  const mv=ms.map(m=>fu.filter(f=>f.date.slice(0,7)===m).reduce((s,f)=>s+(+f.price||0),0)),mx=Math.max(...mv,1);
+  const bars=(vals,fmt)=>{const mx=Math.max(...vals,1);return ms.map((m,i)=>`<div class="b"><span class="num">${m.slice(2,4)}.${m.slice(5)}</span><span class="t"><i style="width:${(vals[i]/mx*100).toFixed(1)}%"></i></span><span class="v num">${vals[i]?fmt(vals[i]):'–'}</span></div>`).join('')};
+  $('#monthBars').innerHTML=bars(mv,v=>n0(v)+'원');
+  const md=monthDist(car.id);$('#distBars').innerHTML=bars(ms.map(m=>md[m]||0),v=>n0(v)+' km');
+  $('#litBars').innerHTML=bars(ms.map(m=>fu.filter(f=>f.date.slice(0,7)===m).reduce((s,f)=>s+(+f.liters||0),0)),v=>f1(v)+' L');
+  $('#effNote').textContent=r.seg.length?`가득 주유에서 다음 가득 주유까지를 한 구간으로 계산했어요. 구간 ${r.seg.length}개.`:'';
+  drawChart();
+}
+function drawChart(){
+  const s=$('#effChart'),W=s.clientWidth,H=s.clientHeight;if(!W||!H)return;
+  const car=activeCar(),seg=car?calc(car.id).seg:[];
+  if(seg.length<2){s.innerHTML=`<text x="${W/2}" y="${H/2}" text-anchor="middle" class="ax">가득 주유를 세 번 이상 기록하면 추이가 보여요</text>`;return}
+  const pl=36,pr=12,pt=14,pb=26,iw=W-pl-pr,ih=H-pt-pb;
+  const ys=seg.map(x=>x.eff);let mn=Math.min(...ys),mx=Math.max(...ys);const pd=(mx-mn)*.15||1;mn=Math.max(0,mn-pd);mx+=pd;
+  const X=i=>pl+i/(seg.length-1)*iw,Y=v=>pt+(1-(v-mn)/(mx-mn))*ih;
+  const nt=W<520?3:5;let g='';
+  for(let k=0;k<nt;k++){const v=mn+(mx-mn)*k/(nt-1),y=Y(v);g+=`<line x1="${pl}" x2="${W-pr}" y1="${y}" y2="${y}" stroke="var(--line)"/><text class="ax" x="${pl-6}" y="${y+4}" text-anchor="end">${f1(v)}</text>`}
+  const idx=W<520?[0,seg.length-1]:[0,Math.floor((seg.length-1)/2),seg.length-1];
+  idx.forEach((i,j)=>{const dd=seg[i].date;g+=`<text class="ax" x="${X(i)}" y="${H-6}" text-anchor="${j===0?'start':j===idx.length-1?'end':'middle'}">${dd.slice(2,4)}.${dd.slice(5,7)}.${dd.slice(8)}</text>`});
+  const r=calc(car.id),ay=Y(r.avg);
+  g+=`<line x1="${pl}" x2="${W-pr}" y1="${ay}" y2="${ay}" stroke="var(--mut)" stroke-dasharray="4 4"/>`;
+  g+=`<polyline points="${seg.map((x,i)=>X(i).toFixed(1)+','+Y(x.eff).toFixed(1)).join(' ')}" fill="none" stroke="var(--acc)" stroke-width="2.5" stroke-linejoin="round"/>`;
+  if(seg.length<=40)g+=seg.map((x,i)=>`<circle cx="${X(i)}" cy="${Y(x.eff)}" r="3.5" fill="var(--bg)" stroke="var(--acc)" stroke-width="2"/>`).join('');
+  const ly=ay-6<pt+10?ay+16:ay-6;
+  g+=`<text class="ax" x="${W-pr}" y="${ly}" text-anchor="end">평균 ${f1(r.avg)}</text>`;
+  s.innerHTML=g;
+}
+const ro=new ResizeObserver(drawChart);ro.observe($('#effChart'));
+function renderMaint(car){
+  if(!car){$('#maintStatus').innerHTML='';$('#maintList').innerHTML='';return}
+  const ms=logsOf(car.id,'maint').sort(byDateDesc),now=maxOdo(car.id);
+  const lastBy={};ms.forEach(m=>{const k=(m.item||'기타').trim();if(!lastBy[k])lastBy[k]=m});
+  const keys=Object.keys(lastBy);
+  $('#maintStatus').innerHTML=keys.length?`<div class="card"><div class="note" style="margin-bottom:4px">항목별 마지막 정비 이후</div>${keys.map(k=>{const m=lastBy[k],days=Math.round((new Date(today())-new Date(m.date))/864e5);return`<div class="mi"><b>${esc(k)}</b><span class="s num">+${n0(Math.max(0,now-m.odo))} km</span><span class="note num">${esc(m.date)} · ${n0(m.odo)} km</span><span class="note s num">${days}일 전</span></div>`}).join('')}</div>`:'';
+  $('#maintList').innerHTML=ms.length?ms.map(m=>`<div class="row" data-id="${esc(m.id)}"><div class="d num">${+m.date.slice(5,7)}.${+m.date.slice(8)}<small>${m.date.slice(0,4)}</small></div><div class="m">${esc(m.item||'기타')}<small><span class="num">${n0(m.odo)} km</span>${m.memo?' · '+esc(m.memo):''}</small></div><div class="r num">${m.price?n0(m.price)+'원':''}</div></div>`).join(''):'<div class="empty">정비 기록이 없어요.</div>';
+}
+function renderSet(cars,car){
+  $('#carList').innerHTML=cars.length?cars.map(c=>{const n=Object.values(S.logs).filter(l=>l.car===c.id).length;
+    return`<div class="car"><div class="n"><b>${esc(c.name)}</b>${car&&car.id===c.id?' <span class="tag">선택됨</span>':''}${c.retired?' <span class="tag">보관</span>':''}<small>${esc(c.fuel||'')} · 기록 ${n}개</small></div>
+    <button data-ren="${esc(c.id)}">이름</button><button data-ret="${esc(c.id)}">${c.retired?'복원':'보관'}</button>${n?'':`<button class="danger" data-delcar="${esc(c.id)}">삭제</button>`}</div>`}).join(''):'<p class="note">등록된 차가 없어요.</p>';
+}
+
+/* ---------- forms ---------- */
+const dlg=$('#dlg'),frm=$('#frm');
+function openFuel(rec){
+  const car=activeCar();if(!car){toast('차를 먼저 등록해 주세요');return}
+  const f=rec||{date:today(),full:true};
+  frm.innerHTML=`<h3>${rec?'주유 기록 수정':'주유 기록'}</h3>
+  <div class="grid2"><div class="fl"><label for="fDate">날짜</label><input type="date" id="fDate" value="${esc(f.date)}" required></div>
+  <div class="fl"><label for="fOdo">누적 주행거리 (km)</label><input id="fOdo" inputmode="numeric" value="${f.odo??''}" placeholder="계기판 숫자" required></div></div>
+  <div class="hint" id="odoHint"></div>
+  <div class="tri"><div class="fl"><label for="fL">주유량 L</label><input id="fL" inputmode="decimal" value="${f.liters??''}"></div>
+  <div class="fl"><label for="fU">단가 원/L</label><input id="fU" inputmode="numeric" value="${f.unit??''}"></div>
+  <div class="fl"><label for="fT">금액 원</label><input id="fT" inputmode="numeric" value="${f.price??''}"></div></div>
+  <div class="hint">세 칸 중 두 칸만 넣으면 나머지는 자동으로 채워져요.</div>
+  <label class="chk"><input type="checkbox" id="fFull"${f.full?' checked':''}> 가득 주유 (연비 계산 기준)</label>
+  <label class="chk"><input type="checkbox" id="fMiss"${f.missed?' checked':''}> 이전 주유를 기록 못 했음</label>
+  <div class="fl"><label for="fMemo">메모</label><input id="fMemo" value="${esc(f.memo||'')}" placeholder="주유소, 할인 등"></div>
+  <div class="acts">${rec?'<button type="button" class="danger" id="fDel">삭제</button>':''}<button type="button" id="fCancel">취소</button><button type="submit" class="pri">저장</button></div>`;
+  const ed=[];const F={L:$('#fL'),U:$('#fU'),T:$('#fT')};
+  const num=v=>parseFloat(String(v).replace(/,/g,''));
+  Object.entries(F).forEach(([k,el])=>el.addEventListener('input',()=>{el.classList.remove('auto');const i=ed.indexOf(k);if(i>=0)ed.splice(i,1);ed.push(k);if(ed.length>2)ed.shift();
+    if(ed.length===2){const o=['L','U','T'].find(x=>!ed.includes(x)),a=num(F.L.value),u=num(F.U.value),t=num(F.T.value);let v=null;
+      if(o==='T'&&a>0&&u>0)v=Math.round(a*u);else if(o==='U'&&a>0&&t>0)v=Math.round(t/a);else if(o==='L'&&u>0&&t>0)v=Math.round(t/u*100)/100;
+      if(v!=null){F[o].value=v;F[o].classList.add('auto')}}}));
+  const hint=()=>{const o=num($('#fOdo').value),dt=$('#fDate').value,h=$('#odoHint');
+    const prev=logsOf(car.id,'fuel').filter(x=>x.id!==f.id&&x.date<=dt).sort(byDateDesc)[0];
+    if(!o||!prev){h.textContent=prev?`지난 주유: ${n0(prev.odo)} km (${prev.date})`:'';h.className='hint';return}
+    const g=o-prev.odo;h.textContent=g>=0?`지난 주유 이후 +${n0(g)} km`:`지난 주유(${n0(prev.odo)} km)보다 작아요. 숫자를 확인해 주세요.`;h.className='hint'+(g<0?' warn':'')};
+  $('#fOdo').addEventListener('input',hint);$('#fDate').addEventListener('change',hint);hint();
+  $('#fCancel').onclick=()=>dlg.close();
+  if(rec)$('#fDel').onclick=()=>confirmBox('이 주유 기록을 지울까요?',`${rec.date} · ${n0(rec.odo)} km`,()=>{del('logs',rec.id);dlg.close();toast('지웠어요')});
+  frm.onsubmit=e=>{e.preventDefault();
+    const odo=num($('#fOdo').value),L=num(F.L.value),U=num(F.U.value),T=num(F.T.value);
+    if(!(odo>0)){toast('누적 주행거리를 넣어 주세요');return}
+    if(!(L>0)||!(T>0)){toast('주유량·단가·금액 중 두 칸을 넣어 주세요');return}
+    const o={car:car.id,type:'fuel',date:$('#fDate').value||today(),odo:Math.round(odo),liters:Math.round(L*100)/100,unit:U>0?Math.round(U):Math.round(T/L),price:Math.round(T),full:$('#fFull').checked,missed:$('#fMiss').checked,memo:$('#fMemo').value.trim().slice(0,200),ts:rec?.ts||Date.now()};
+    put('logs',rec?rec.id:uid(),o);dlg.close();toast('저장했어요')};
+  dlg.showModal();
+}
+function openTrip(rec){
+  const car=activeCar();if(!car){toast('차를 먼저 등록해 주세요');return}
+  const t=rec||{date:today()};
+  frm.innerHTML=`<h3>${rec?'주행 기록 수정':'주행 기록'}</h3>
+  <div class="grid2"><div class="fl"><label for="tDate">날짜</label><input type="date" id="tDate" value="${esc(t.date)}"></div>
+  <div class="fl"><label for="tOdo">누적 주행거리 (km)</label><input id="tOdo" inputmode="numeric" value="${t.odo??''}" placeholder="계기판 숫자"></div></div>
+  <div class="hint" id="tHint"></div>
+  <div class="fl"><label for="tMemo">메모</label><input id="tMemo" value="${esc(t.memo||'')}"><div class="chips">${['출근','퇴근','출퇴근','주말'].map(i=>`<button type="button" data-tm="${i}">${i}</button>`).join('')}</div></div>
+  <div class="acts">${rec?'<button type="button" class="danger" id="tDel">삭제</button>':''}<button type="button" id="tCancel">취소</button><button type="submit" class="pri">저장</button></div>`;
+  frm.querySelectorAll('[data-tm]').forEach(b=>b.onclick=()=>{$('#tMemo').value=b.dataset.tm});
+  const hint=()=>{const o=parseFloat($('#tOdo').value.replace(/,/g,'')),h=$('#tHint');
+    const prev=odoAsc(car.id).filter(x=>x.id!==t.id&&x.date<=$('#tDate').value).sort(byDateDesc)[0];
+    if(!prev){h.textContent='';return}if(!o){h.textContent=`마지막 기록: ${n0(prev.odo)} km (${prev.date})`;h.className='hint';return}
+    const g=o-prev.odo;h.textContent=g>=0?`마지막 기록 이후 +${n0(g)} km`:`마지막 기록(${n0(prev.odo)} km)보다 작아요. 숫자를 확인해 주세요.`;h.className='hint'+(g<0?' warn':'')};
+  $('#tOdo').addEventListener('input',hint);$('#tDate').addEventListener('change',hint);hint();
+  $('#tCancel').onclick=()=>dlg.close();
+  if(rec)$('#tDel').onclick=()=>confirmBox('이 주행 기록을 지울까요?',`${rec.date} · ${n0(rec.odo)} km`,()=>{del('logs',rec.id);dlg.close();toast('지웠어요')});
+  frm.onsubmit=e=>{e.preventDefault();const odo=parseFloat($('#tOdo').value.replace(/,/g,''));
+    if(!(odo>0)){toast('누적 주행거리를 넣어 주세요');return}
+    put('logs',rec?rec.id:uid(),{car:car.id,type:'trip',date:$('#tDate').value||today(),odo:Math.round(odo),memo:$('#tMemo').value.trim().slice(0,200),ts:rec?.ts||Date.now()});
+    dlg.close();toast('저장했어요')};
+  dlg.showModal();
+}
+const ITEMS=['엔진오일','타이어','브레이크패드','배터리','와이퍼','에어필터','에어컨필터','정기검사','수리'];
+function openMaint(rec){
+  const car=activeCar();if(!car){toast('차를 먼저 등록해 주세요');return}
+  const m=rec||{date:today(),odo:maxOdo(car.id)||''};
+  frm.innerHTML=`<h3>${rec?'정비 기록 수정':'정비 기록'}</h3>
+  <div class="fl"><label for="mItem">항목</label><input id="mItem" value="${esc(m.item||'')}" placeholder="예: 엔진오일" required><div class="chips">${ITEMS.map(i=>`<button type="button" data-it="${i}">${i}</button>`).join('')}</div></div>
+  <div class="grid2"><div class="fl"><label for="mDate">날짜</label><input type="date" id="mDate" value="${esc(m.date)}"></div>
+  <div class="fl"><label for="mOdo">누적 주행거리 (km)</label><input id="mOdo" inputmode="numeric" value="${m.odo??''}"></div></div>
+  <div class="fl"><label for="mCost">비용 원</label><input id="mCost" inputmode="numeric" value="${m.price??''}"></div>
+  <div class="fl"><label for="mMemo">메모</label><input id="mMemo" value="${esc(m.memo||'')}" placeholder="정비소, 부품 등"></div>
+  <div class="acts">${rec?'<button type="button" class="danger" id="mDel">삭제</button>':''}<button type="button" id="mCancel">취소</button><button type="submit" class="pri">저장</button></div>`;
+  frm.querySelectorAll('[data-it]').forEach(b=>b.onclick=()=>{$('#mItem').value=b.dataset.it});
+  $('#mCancel').onclick=()=>dlg.close();
+  if(rec)$('#mDel').onclick=()=>confirmBox('이 정비 기록을 지울까요?',`${rec.date} · ${rec.item}`,()=>{del('logs',rec.id);dlg.close();toast('지웠어요')});
+  frm.onsubmit=e=>{e.preventDefault();const odo=parseFloat($('#mOdo').value.replace(/,/g,'')),item=$('#mItem').value.trim();
+    if(!item){toast('항목을 넣어 주세요');return}if(!(odo>0)){toast('누적 주행거리를 넣어 주세요');return}
+    put('logs',rec?rec.id:uid(),{car:car.id,type:'maint',date:$('#mDate').value||today(),odo:Math.round(odo),item:item.slice(0,60),price:Math.round(parseFloat($('#mCost').value.replace(/,/g,''))||0),memo:$('#mMemo').value.trim().slice(0,200),ts:rec?.ts||Date.now()});
+    dlg.close();toast('저장했어요')};
+  dlg.showModal();
+}
+let cfmFn=null;
+function confirmBox(t,b,fn){$('#cfmT').textContent=t;$('#cfmB').textContent=b;cfmFn=fn;$('#cfm').showModal()}
+$('#cfmNo').onclick=()=>$('#cfm').close();
+$('#cfmYes').onclick=()=>{$('#cfm').close();cfmFn&&cfmFn();cfmFn=null};
+function renameBox(c){frm.innerHTML=`<h3>차 이름 바꾸기</h3><input id="rnName" value="${esc(c.name)}"><select id="rnFuel">${['휘발유','경유','LPG','하이브리드'].map(x=>`<option${x===c.fuel?' selected':''}>${x}</option>`).join('')}</select><div class="acts"><button type="button" id="rnNo">취소</button><button type="submit" class="pri">저장</button></div>`;
+  $('#rnNo').onclick=()=>dlg.close();frm.onsubmit=e=>{e.preventDefault();const n=$('#rnName').value.trim();if(!n)return;put('cars',c.id,{...strip(c),name:n.slice(0,40),fuel:$('#rnFuel').value});dlg.close()};dlg.showModal()}
+
+/* ---------- cars ---------- */
+function addCar(name,fuel){name=name.trim();if(!name){toast('차 이름을 넣어 주세요');return}
+  const id=uid();put('cars',id,{name:name.slice(0,40),fuel,retired:false,ts:Date.now()});put('meta','prefs',{...S.prefs,activeCar:id});toast(name+' 등록했어요')}
+$('#obGo').onclick=()=>addCar($('#obName').value,$('#obFuel').value);
+$('#ncGo').onclick=()=>{addCar($('#ncName').value,$('#ncFuel').value);$('#ncName').value=''};
+$('#carSel').onchange=e=>put('meta','prefs',{...S.prefs,activeCar:e.target.value});
+$('#carList').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.ren)renameBox(S.cars[b.dataset.ren]);
+  if(b.dataset.ret){const c=S.cars[b.dataset.ret];put('cars',c.id,{...strip(c),retired:!c.retired});toast(c.retired?'복원했어요':'보관했어요. 기록은 그대로 남아요')}
+  if(b.dataset.delcar){const c=S.cars[b.dataset.delcar];confirmBox(c.name+' 삭제할까요?','기록이 없는 차만 지울 수 있어요.',()=>del('cars',c.id))}};
+
+/* ---------- csv ---------- */
+const HD=['구분','차량','연료','날짜','누적거리km','주유량L','단가','금액','가득','누락','항목','메모'];
+const q=v=>{v=String(v??'');return/[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+function toCSV(){const rows=Object.values(S.logs).sort((a,b)=>(a.car===b.car?0:a.car>b.car?1:-1)||(a.date===b.date?0:a.date<b.date?-1:1)||(a.odo-b.odo));
+  return'﻿'+[HD,...rows.map(l=>{const c=S.cars[l.car]||{};return[l.type==='fuel'?'주유':l.type==='trip'?'주행':'정비',c.name||'',c.fuel||'',l.date,l.odo,l.liters??'',l.unit??'',l.price??'',l.type==='fuel'?(l.full?'Y':'N'):'',l.type==='fuel'?(l.missed?'Y':'N'):'',l.item||'',l.memo||'']})].map(r=>r.map(q).join(',')).join('\r\n')}
+function markBackup(){S.prefs={...S.prefs,lastBackup:Date.now()};saveLocal();backupNag()}
+$('#expBtn').onclick=()=>{
+  try{const u=URL.createObjectURL(new Blob([toCSV()],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');
+    a.href=u;a.download='fuelbook-'+today()+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);
+    markBackup();toast('다운로드 폴더에 저장했어요')}catch(e){toast('저장하지 못했어요. CSV 복사를 써 주세요')}};
+$('#cpyBtn').onclick=async()=>{try{await navigator.clipboard.writeText(toCSV().slice(1));markBackup();toast('복사했어요. 메모장이나 시트에 붙여 넣으세요')}catch(e){
+  frm.innerHTML=`<h3>CSV</h3><p class="note" style="margin:0">자동 복사가 막혀서 직접 선택해서 복사해 주세요.</p><textarea class="csv" readonly id="csvTa"></textarea><div class="acts"><button type="submit" class="pri">닫기</button></div>`;
+  $('#csvTa').value=toCSV().slice(1);frm.onsubmit=ev=>{ev.preventDefault();dlg.close()};dlg.showModal();$('#csvTa').select()}};
+function parseCSV(t){t=t.replace(/^﻿/,'');const R=[];let row=[],f='',iq=false;
+  for(let i=0;i<t.length;i++){const c=t[i];if(iq){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else iq=false}else f+=c}
+    else if(c==='"')iq=true;else if(c===','){row.push(f);f=''}else if(c==='\n'){row.push(f);R.push(row);row=[];f=''}else if(c!=='\r')f+=c}
+  if(f||row.length){row.push(f);R.push(row)}return R.filter(r=>r.some(x=>x.trim()))}
+$('#impBtn').onclick=()=>$('#impFile').click();
+$('#impFile').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;
+  let rows;try{rows=parseCSV(await file.text())}catch(x){toast('파일을 읽지 못했어요');return}
+  const h=rows.shift()||[],ix=k=>h.findIndex(x=>x.trim()===k);
+  if(ix('날짜')<0||ix('누적거리km')<0){toast('이 기록부에서 내보낸 형식의 CSV가 아니에요');return}
+  const g=(r,k)=>{const i=ix(k);return i<0?'':(r[i]||'').trim()},N=v=>parseFloat(String(v).replace(/,/g,''));
+  const byName={};Object.values(S.cars).forEach(c=>byName[c.name]=c.id);
+  const seen=new Set(Object.values(S.logs).map(l=>[l.car,l.type,l.date,l.odo].join('|')));
+  let add=0,skip=0,bad=0;$('#impNote').textContent='불러오는 중…';
+  for(const r of rows){const gb=g(r,'구분'),type=gb==='정비'?'maint':gb==='주행'?'trip':'fuel',date=g(r,'날짜'),odo=Math.round(N(g(r,'누적거리km')));
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!(odo>0)){bad++;continue}
+    let cn=g(r,'차량')||(activeCar()?.name)||'내 차';
+    if(!byName[cn]){const id=uid();byName[cn]=id;await put('cars',id,{name:cn.slice(0,40),fuel:g(r,'연료')||'휘발유',retired:false,ts:Date.now()})}
+    const cid=byName[cn],key=[cid,type,date,odo].join('|');if(seen.has(key)){skip++;continue}seen.add(key);
+    const o=type==='trip'?{car:cid,type,date,odo,memo:g(r,'메모').slice(0,200),ts:Date.now()}:type==='fuel'?{car:cid,type,date,odo,liters:N(g(r,'주유량L'))||0,unit:Math.round(N(g(r,'단가'))||0),price:Math.round(N(g(r,'금액'))||0),full:g(r,'가득')!=='N',missed:g(r,'누락')==='Y',memo:g(r,'메모').slice(0,200),ts:Date.now()}
+      :{car:cid,type,date,odo,item:(g(r,'항목')||'기타').slice(0,60),price:Math.round(N(g(r,'금액'))||0),memo:g(r,'메모').slice(0,200),ts:Date.now()};
+    await put('logs',uid(),o);add++}
+  if(!S.cars[S.prefs.activeCar]&&Object.keys(byName).length)put('meta','prefs',{...S.prefs,activeCar:Object.values(byName)[0]});
+  $('#impNote').textContent=`${add}개 추가, 중복 ${skip}개 건너뜀${bad?`, 형식 오류 ${bad}개`:''}.`};
+
+/* ---------- nav & lists ---------- */
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{S.view=b.dataset.v;
+  document.querySelectorAll('nav button').forEach(x=>x.toggleAttribute('aria-current',x===b));
+  document.querySelectorAll('nav button[aria-current]').forEach(x=>x.setAttribute('aria-current','page'));
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+S.view));window.scrollTo(0,0);if(S.view==='stats')drawChart()});
+$('#addFuel').onclick=()=>openFuel();
+$('#addMaint').onclick=()=>openMaint();
+$('#fuelList').onclick=e=>{const r=e.target.closest('.row'),l=r&&S.logs[r.dataset.id];if(l)(l.type==='trip'?openTrip:openFuel)(l)};
+$('#addTrip').onclick=()=>openTrip();
+$('#flt').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.flt=b.dataset.f;$('#flt').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));render()};
+$('#maintList').onclick=e=>{const r=e.target.closest('.row');if(r&&S.logs[r.dataset.id])openMaint(S.logs[r.dataset.id])};
+dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});
+
+boot();
+}
+</script>
+</body>
+</html>
