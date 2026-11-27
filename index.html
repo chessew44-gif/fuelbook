@@ -96,7 +96,8 @@ input.auto{border-style:dashed;color:var(--mut)}
 .chk{display:flex;gap:10px;align-items:center;min-height:44px;font-size:15px}
 .chk input{width:22px;height:22px;min-height:0;accent-color:var(--acc)}
 .acts{display:flex;gap:8px}.acts .pri{flex:1}
-.hint{font-size:13px;color:var(--mut);margin-top:4px}.hint.warn{color:var(--acc)}
+.hint{font-size:13px;color:var(--mut);margin-top:4px}.hint.warn,.warnt{color:var(--acc)}
+input[type=password]{font-family:ui-monospace,monospace}
 #toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;z-index:20;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw}
 #toast.on{opacity:1}
 textarea.csv{min-height:120px;font-size:13px;font-family:ui-monospace,monospace}
@@ -162,10 +163,22 @@ textarea.csv{min-height:120px;font-size:13px;font-family:ui-monospace,monospace}
     <div class="grid2"><input id="ncName" placeholder="새 차 이름"><select id="ncFuel"><option>휘발유</option><option>경유</option><option>LPG</option><option>하이브리드</option></select></div>
     <button id="ncGo" style="width:100%;margin-top:10px">차량 추가</button>
   </div>
+  <h2>GitHub 동기화</h2>
+  <div class="card">
+    <p class="note" id="ghState" style="margin:0 0 10px"></p>
+    <div id="ghForm" style="display:grid;gap:10px">
+      <div class="grid2"><div class="fl"><label for="ghOwner">계정</label><input id="ghOwner" value="chessew44-gif" autocapitalize="off" spellcheck="false"></div>
+      <div class="fl"><label for="ghRepo">비공개 저장소</label><input id="ghRepo" value="fuelbook-data" autocapitalize="off" spellcheck="false"></div></div>
+      <div class="fl"><label for="ghTok">토큰 (fine-grained, 이 저장소만 · Contents 읽기·쓰기)</label><input id="ghTok" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…"></div>
+      <button class="pri" id="ghGo">연결하고 동기화</button>
+      <p class="note" style="margin:0">토큰은 이 폰 브라우저에만 저장되고 GitHub 말고는 어디로도 안 보내요.</p>
+    </div>
+    <div id="ghOn" class="addbar" style="margin:0"><button id="ghSync">지금 동기화</button><button class="danger" id="ghOff">연결 해제</button></div>
+  </div>
   <h2>백업</h2>
   <p class="note">언제든 내 기록을 CSV로 들고 나갈 수 있어요. 엑셀·구글 시트에서 바로 열려요.</p>
   <div class="addbar"><button id="expBtn">CSV 내보내기</button><button id="cpyBtn">CSV 복사</button></div>
-  <div class="addbar"><button id="impBtn">CSV 불러오기</button><input type="file" id="impFile" accept=".csv,text/csv" hidden></div>
+  <div class="addbar"><button id="impBtn">CSV 불러오기</button><input type="file" id="impFile" accept=".csv,text/csv,text/comma-separated-values,text/plain,application/vnd.ms-excel" hidden></div>
   <p class="note" id="impNote"></p>
   <h2>저장 위치</h2>
   <p class="note" id="storeNote">확인 중…</p>
@@ -193,43 +206,79 @@ const pad=n=>String(n).padStart(2,'0');
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
 const WD='일월화수목금토';
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
-const S={cars:{},logs:{},prefs:{},mode:'loading',view:'fuel'};
-let db=null,dl=null;
-const chains={};
+const S={cars:{},logs:{},prefs:{},dead:{},mode:'local',view:'fuel'};
 let tt;
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2600)}
 function banner(m){const b=$('#banner');b.textContent=m||'';b.style.display=m?'block':'none'}
 
-/* ---------- storage ---------- */
-const LK='fuelbook.local.v1';
-function loadLocal(){try{const j=JSON.parse(localStorage.getItem(LK)||'{}');S.cars=j.cars||{};S.logs=j.logs||{};S.prefs=j.prefs||{}}catch(e){}}
-function saveLocal(){try{localStorage.setItem(LK,JSON.stringify({cars:S.cars,logs:S.logs,prefs:S.prefs}))}catch(e){toast('이 브라우저에 저장하지 못했어요')}}
-function dbErr(e){const c=e&&e.code;
-  if(c==='quota_exceeded')toast('저장 공간이 가득 찼어요. 오래된 기록을 정리해 주세요');
-  else if(c==='invalid_argument')toast('저장하지 못했어요 (권한 또는 형식)');
-  else toast('저장이 잠시 안 됐어요. 다시 시도해 주세요')}
+/* ---------- storage (이 폰) ---------- */
+const LK='fuelbook.local.v1',GK='fuelbook.github.v1';
+function loadLocal(){try{const j=JSON.parse(localStorage.getItem(LK)||'{}');S.cars=j.cars||{};S.logs=j.logs||{};S.prefs=j.prefs||{};S.dead=j.dead||{}}catch(e){}}
+function saveLocal(){try{localStorage.setItem(LK,JSON.stringify({cars:S.cars,logs:S.logs,prefs:S.prefs,dead:S.dead}))}catch(e){toast('이 브라우저에 저장하지 못했어요')}}
 function put(coll,id,obj){
-  if(coll==='meta')S.prefs=obj;else S[coll][id]={...obj,id};
-  if(S.mode==='db'){const k=coll+'/'+id;
-    chains[k]=(chains[k]||Promise.resolve()).then(()=>db.collection(coll).doc(id).set(obj)).catch(e=>{
-      if(e&&e.code==='unavailable')return new Promise(r=>setTimeout(r,600+Math.random()*600)).then(()=>db.collection(coll).doc(id).set(obj)).catch(dbErr);dbErr(e)});
-    return chains[k]}
-  if(S.mode==='local')saveLocal();render();return Promise.resolve()}
-function del(coll,id){delete S[coll][id];
-  if(S.mode==='db'){const k=coll+'/'+id;chains[k]=(chains[k]||Promise.resolve()).then(()=>db.collection(coll).doc(id).delete()).catch(dbErr)}
-  else if(S.mode==='local')saveLocal();render()}
+  if(coll==='meta'){S.prefs=obj;saveLocal();render();return Promise.resolve()}
+  S[coll][id]={...obj,id,u:Date.now()};delete S.dead[id];saveLocal();render();queueSync();return Promise.resolve()}
+function del(coll,id){delete S[coll][id];S.dead[id]=Date.now();saveLocal();render();queueSync()}
 function strip(o){const c={...o};delete c.id;return c}
 
+/* ---------- GitHub 동기화 ---------- */
+let GH=null;try{GH=JSON.parse(localStorage.getItem(GK)||'null')}catch(e){}
+const saveGH=()=>{try{GH?localStorage.setItem(GK,JSON.stringify(GH)):localStorage.removeItem(GK)}catch(e){}};
+const SY={busy:false,again:false,timer:null,err:''};
+function queueSync(ms=4000){if(!GH)return;clearTimeout(SY.timer);SY.timer=setTimeout(syncNow,ms)}
+const b64e=str=>{const b=new TextEncoder().encode(str);let x='';for(let i=0;i<b.length;i+=0x8000)x+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));return btoa(x)};
+const b64d=str=>new TextDecoder().decode(Uint8Array.from(atob(str.replace(/\s/g,'')),c=>c.charCodeAt(0)));
+const canon=v=>Array.isArray(v)?'['+v.map(canon).join(',')+']':v&&typeof v==='object'?'{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+canon(v[k])).join(',')+'}':JSON.stringify(v);
+const ver=x=>x.u||x.ts||0;
+function mergeColl(a,b,dead){const o={};
+  for(const src of [a||{},b||{}])for(const [id,v] of Object.entries(src)){const c=o[id];if(!c||ver(v)>ver(c))o[id]={...v,id}}
+  for(const id in o)if(dead[id]&&dead[id]>=ver(o[id]))delete o[id];return o}
+function ghErr(st){return st===401?'토큰이 틀렸거나 만료됐어요':st===403?'토큰 권한이 부족해요 (Contents 읽기·쓰기 필요)':st===404?'저장소를 찾지 못했어요 (이름이나 토큰의 저장소 선택 확인)':'GitHub 오류 '+st}
+async function ghReq(method,body){
+  const url=`https://api.github.com/repos/${encodeURIComponent(GH.owner)}/${encodeURIComponent(GH.repo)}/contents/fuelbook.json`;
+  return fetch(url,{method,cache:'no-store',headers:{Authorization:'Bearer '+GH.token,Accept:'application/vnd.github+json',...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined})}
+async function syncNow(){
+  if(!GH)return;if(SY.busy){SY.again=true;return}
+  SY.busy=true;renderSync();
+  try{
+    for(let attempt=0;attempt<3;attempt++){
+      const g=await ghReq('GET');let rem={cars:{},logs:{},dead:{}},sha=null;
+      if(g.status===200){const j=await g.json();sha=j.sha;try{rem={...rem,...JSON.parse(b64d(j.content||''))}}catch(e){throw new Error('저장소의 fuelbook.json을 읽지 못했어요')}}
+      else if(g.status!==404)throw new Error(ghErr(g.status));
+      const dead={...(rem.dead||{})};for(const [k,v] of Object.entries(S.dead))dead[k]=Math.max(dead[k]||0,v);
+      const next={v:1,cars:mergeColl(S.cars,rem.cars,dead),logs:mergeColl(S.logs,rem.logs,dead),dead};
+      S.cars=next.cars;S.logs=next.logs;S.dead=dead;saveLocal();render();
+      if(sha&&canon(next)===canon({v:1,cars:rem.cars||{},logs:rem.logs||{},dead:rem.dead||{}}))break;
+      const p=await ghReq('PUT',{message:'기록 동기화 '+new Date().toLocaleString('ko-KR'),content:b64e(JSON.stringify(next)),...(sha?{sha}:{})});
+      if(p.ok)break;
+      if((p.status===409||p.status===422)&&attempt<2)continue;
+      throw new Error(ghErr(p.status))
+    }
+    GH.lastSync=Date.now();saveGH();SY.err='';
+  }catch(e){SY.err=e instanceof TypeError?'인터넷에 연결되면 다시 시도할게요':(e.message||'동기화 실패')}
+  SY.busy=false;renderSync();backupNag();
+  if(SY.again){SY.again=false;queueSync(500)}
+}
+function renderSync(){
+  const on=!!GH;$('#ghForm').style.display=on?'none':'grid';$('#ghOn').style.display=on?'flex':'none';
+  $('#ghState').textContent=!on?'연결 안 됨. 기록은 이 폰에만 있어요.':SY.busy?`${GH.owner}/${GH.repo} 동기화 중…`:SY.err?`${GH.owner}/${GH.repo} · ${SY.err}`:`${GH.owner}/${GH.repo} 연결됨`+(GH.lastSync?` · 마지막 동기화 ${new Date(GH.lastSync).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}`:'');
+  $('#ghState').className='note'+(SY.err&&on?' warnt':'');
+}
+
 function backupNag(){
+  if(GH){banner(SY.err&&!/인터넷/.test(SY.err)?'GitHub 동기화 문제: '+SY.err+' (설정에서 확인)':'');return}
   const n=Object.keys(S.logs).length;if(!n){banner('');return}
   const lb=S.prefs.lastBackup,days=lb?Math.floor((Date.now()-lb)/864e5):null;
-  if(days===null)banner('아직 백업한 적이 없어요. 설정 → CSV 내보내기로 한 번 받아 두세요.');
+  if(days===null)banner('아직 백업한 적이 없어요. 설정에서 GitHub 동기화를 켜거나 CSV를 받아 두세요.');
   else if(days>=30)banner(`마지막 백업이 ${days}일 전이에요. 설정에서 CSV를 새로 받아 두세요.`);
   else banner('');
 }
 async function boot(){
-  S.mode='local';loadLocal();S.loadedCars=true;render();backupNag();
-  try{if(navigator.storage&&navigator.storage.persist){const ok=await navigator.storage.persist();S.persist=ok;render()}}catch(e){}
+  loadLocal();S.loadedCars=true;render();renderSync();backupNag();
+  if(GH)syncNow();
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')queueSync(300)});
+  window.addEventListener('online',()=>queueSync(300));
+  try{if(navigator.storage&&navigator.storage.persist){S.persist=await navigator.storage.persist();render()}}catch(e){}
   if('serviceWorker' in navigator&&location.protocol==='https:'){try{await navigator.serviceWorker.register('sw.js')}catch(e){}}
 }
 
@@ -263,9 +312,8 @@ function render(){
   $('#onboard').style.display=ready&&!cars.length?'block':'none';
   $('#fuelMain').style.display=cars.length?'block':(ready?'none':'block');
   renderFuel(car);renderStats(car);renderMaint(car);renderSet(cars,car);
-  if(S.mode==='local')backupNag();
   const lb=S.prefs.lastBackup;
-  $('#storeNote').textContent='기록은 이 폰의 이 브라우저 안에만 있어요. 서버로 아무것도 안 보내요. 크롬 "사이트 데이터 삭제"나 폰 교체 때 사라지니 CSV 백업을 받아 두세요. 새 폰에선 CSV 불러오기로 그대로 옮겨져요.'+(S.persist?' (브라우저가 자동으로 지우지 않도록 보호 설정됨)':'')+(lb?` 마지막 백업: ${new Date(lb).toLocaleDateString('ko-KR')}`:' 아직 백업 안 함.');
+  $('#storeNote').textContent=(GH?`기록은 이 폰에 먼저 저장되고, GitHub 비공개 저장소(${GH.owner}/${GH.repo})의 fuelbook.json에 자동으로 올라가요. 폰을 바꾸면 같은 토큰으로 연결만 하면 그대로 돌아와요.`:'기록은 이 폰의 이 브라우저 안에만 있어요. 크롬 "사이트 데이터 삭제"나 폰 교체 때 사라지니 GitHub 동기화를 켜거나 CSV 백업을 받아 두세요.')+(S.persist?' (브라우저가 자동으로 지우지 않도록 보호 설정됨)':'')+(lb?` 마지막 백업: ${new Date(lb).toLocaleDateString('ko-KR')}`:' 아직 백업 안 함.');
 }
 function renderFuel(car){
   const L=$('#fuelList');
@@ -433,10 +481,10 @@ function openMaint(rec){
     dlg.close();toast('저장했어요')};
   dlg.showModal();
 }
-let cfmFn=null;
-function confirmBox(t,b,fn){$('#cfmT').textContent=t;$('#cfmB').textContent=b;cfmFn=fn;$('#cfm').showModal()}
-$('#cfmNo').onclick=()=>$('#cfm').close();
-$('#cfmYes').onclick=()=>{$('#cfm').close();cfmFn&&cfmFn();cfmFn=null};
+let cfmFn=null,cfmNoFn=null;
+function confirmBox(t,b,fn,yes,no,noFn){$('#cfmT').textContent=t;$('#cfmB').textContent=b;$('#cfmYes').textContent=yes||'확인';$('#cfmNo').textContent=no||'취소';cfmFn=fn;cfmNoFn=noFn||null;$('#cfm').showModal()}
+$('#cfmNo').onclick=()=>{$('#cfm').close();const f=cfmNoFn;cfmFn=cfmNoFn=null;f&&f()};
+$('#cfmYes').onclick=()=>{$('#cfm').close();const f=cfmFn;cfmFn=cfmNoFn=null;f&&f()};
 function renameBox(c){frm.innerHTML=`<h3>차 이름 바꾸기</h3><input id="rnName" value="${esc(c.name)}"><select id="rnFuel">${['휘발유','경유','LPG','하이브리드'].map(x=>`<option${x===c.fuel?' selected':''}>${x}</option>`).join('')}</select><div class="acts"><button type="button" id="rnNo">취소</button><button type="submit" class="pri">저장</button></div>`;
   $('#rnNo').onclick=()=>dlg.close();frm.onsubmit=e=>{e.preventDefault();const n=$('#rnName').value.trim();if(!n)return;put('cars',c.id,{...strip(c),name:n.slice(0,40),fuel:$('#rnFuel').value});dlg.close()};dlg.showModal()}
 
@@ -472,21 +520,36 @@ $('#impBtn').onclick=()=>$('#impFile').click();
 $('#impFile').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;
   let rows;try{rows=parseCSV(await file.text())}catch(x){toast('파일을 읽지 못했어요');return}
   const h=rows.shift()||[],ix=k=>h.findIndex(x=>x.trim()===k);
-  if(ix('날짜')<0||ix('누적거리km')<0){toast('이 기록부에서 내보낸 형식의 CSV가 아니에요');return}
-  const g=(r,k)=>{const i=ix(k);return i<0?'':(r[i]||'').trim()},N=v=>parseFloat(String(v).replace(/,/g,''));
-  const byName={};Object.values(S.cars).forEach(c=>byName[c.name]=c.id);
+  if(ix('날짜')<0||ix('누적거리km')<0){$('#impNote').textContent='이 기록부 형식의 CSV가 아니에요 (날짜·누적거리km 열이 필요해요).';return}
+  const g=(r,k)=>{const i=ix(k);return i<0?'':(r[i]||'').trim()};
+  const names=[...new Set(rows.map(r=>g(r,'차량')).filter(Boolean))],have=new Set(Object.values(S.cars).map(c=>c.name)),cur=activeCar();
+  const unknown=names.filter(n=>!have.has(n));
+  if(cur&&unknown.length===1&&names.length===1){
+    confirmBox('기록을 어느 차에 넣을까요?',`CSV에는 "${unknown[0]}"로 적혀 있어요.`,()=>doImport(rows,g,{[unknown[0]]:cur.id}),`지금 차(${cur.name})에`,`새 차 "${unknown[0]}"로`,()=>doImport(rows,g,{}));
+  }else doImport(rows,g,{});
+};
+async function doImport(rows,g,map){
+  const N=v=>parseFloat(String(v).replace(/,/g,''));
+  const byName={};Object.values(S.cars).forEach(c=>byName[c.name]=c.id);Object.assign(byName,map);
   const seen=new Set(Object.values(S.logs).map(l=>[l.car,l.type,l.date,l.odo].join('|')));
-  let add=0,skip=0,bad=0;$('#impNote').textContent='불러오는 중…';
+  let add=0,skip=0,bad=0;const per={};$('#impNote').textContent='불러오는 중…';
   for(const r of rows){const gb=g(r,'구분'),type=gb==='정비'?'maint':gb==='주행'?'trip':'fuel',date=g(r,'날짜'),odo=Math.round(N(g(r,'누적거리km')));
     if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!(odo>0)){bad++;continue}
-    let cn=g(r,'차량')||(activeCar()?.name)||'내 차';
+    const cn=g(r,'차량')||(activeCar()?.name)||'내 차';
     if(!byName[cn]){const id=uid();byName[cn]=id;await put('cars',id,{name:cn.slice(0,40),fuel:g(r,'연료')||'휘발유',retired:false,ts:Date.now()})}
     const cid=byName[cn],key=[cid,type,date,odo].join('|');if(seen.has(key)){skip++;continue}seen.add(key);
     const o=type==='trip'?{car:cid,type,date,odo,memo:g(r,'메모').slice(0,200),ts:Date.now()}:type==='fuel'?{car:cid,type,date,odo,liters:N(g(r,'주유량L'))||0,unit:Math.round(N(g(r,'단가'))||0),price:Math.round(N(g(r,'금액'))||0),full:g(r,'가득')!=='N',missed:g(r,'누락')==='Y',memo:g(r,'메모').slice(0,200),ts:Date.now()}
       :{car:cid,type,date,odo,item:(g(r,'항목')||'기타').slice(0,60),price:Math.round(N(g(r,'금액'))||0),memo:g(r,'메모').slice(0,200),ts:Date.now()};
-    await put('logs',uid(),o);add++}
-  if(!S.cars[S.prefs.activeCar]&&Object.keys(byName).length)put('meta','prefs',{...S.prefs,activeCar:Object.values(byName)[0]});
-  $('#impNote').textContent=`${add}개 추가, 중복 ${skip}개 건너뜀${bad?`, 형식 오류 ${bad}개`:''}.`};
+    await put('logs',uid(),o);add++;per[cid]=(per[cid]||0)+1}
+  const top=Object.entries(per).sort((a,b)=>b[1]-a[1])[0];
+  if(top&&top[0]!==S.prefs.activeCar)put('meta','prefs',{...S.prefs,activeCar:top[0]});
+  $('#impNote').textContent=`${add}개 추가, 중복 ${skip}개 건너뜀${bad?`, 형식 오류 ${bad}개`:''}.`+(top?` "${S.cars[top[0]].name}" 화면으로 바꿨어요.`:'');
+}
+$('#ghGo').onclick=()=>{const owner=$('#ghOwner').value.trim(),repo=$('#ghRepo').value.trim(),token=$('#ghTok').value.trim();
+  if(!owner||!repo||!token){toast('계정, 저장소, 토큰을 모두 넣어 주세요');return}
+  GH={owner,repo,token};saveGH();$('#ghTok').value='';SY.err='';syncNow()};
+$('#ghSync').onclick=()=>syncNow();
+$('#ghOff').onclick=()=>confirmBox('GitHub 연결을 끊을까요?','이 폰의 기록과 저장소의 기록은 둘 다 그대로 남아요. 토큰만 이 폰에서 지워져요.',()=>{GH=null;saveGH();SY.err='';renderSync();render();backupNag()},'연결 끊기');
 
 /* ---------- nav & lists ---------- */
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{S.view=b.dataset.v;
