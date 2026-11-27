@@ -563,13 +563,13 @@ $('#impFile').onchange=async e=>{const file=e.target.files[0];e.target.value='';
 async function doImport(rows,g,map){
   const N=v=>parseFloat(String(v).replace(/,/g,''));
   const byName={};Object.values(S.cars).forEach(c=>byName[c.name]=c.id);Object.assign(byName,map);
-  const seen=new Set(Object.values(S.logs).map(l=>[l.car,l.type,l.date,l.odo].join('|')));
+  const dk=l=>[l.car,l.type,l.date,l.odo,l.type==='maint'?(l.item||''):''].join('|'),seen=new Set(Object.values(S.logs).map(dk));
   let add=0,skip=0,bad=0;const per={};$('#impNote').textContent='불러오는 중…';
   for(const r of rows){const gb=g(r,'구분'),type=gb==='정비'?'maint':gb==='주행'?'trip':'fuel',date=g(r,'날짜'),odo=Math.round(N(g(r,'누적거리km')));
     if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!(odo>0)){bad++;continue}
     const cn=g(r,'차량')||(activeCar()?.name)||'내 차';
     if(!byName[cn]){const id=uid();byName[cn]=id;await put('cars',id,{name:cn.slice(0,40),fuel:g(r,'연료')||'휘발유',retired:false,ts:Date.now()})}
-    const cid=byName[cn],key=[cid,type,date,odo].join('|');if(seen.has(key)){skip++;continue}seen.add(key);
+    const cid=byName[cn],key=dk({car:cid,type,date,odo,item:type==='maint'?(g(r,'항목')||'기타').slice(0,60):''});if(seen.has(key)){skip++;continue}seen.add(key);
     const o=type==='trip'?{car:cid,type,date,odo,memo:g(r,'메모').slice(0,200),ts:Date.now()}:type==='fuel'?{car:cid,type,date,odo,liters:N(g(r,'주유량L'))||0,unit:Math.round(N(g(r,'단가'))||0),price:Math.round(N(g(r,'금액'))||0),full:g(r,'가득')!=='N',missed:g(r,'누락')==='Y',memo:g(r,'메모').slice(0,200),ts:Date.now()}
       :{car:cid,type,date,odo,item:(g(r,'항목')||'기타').slice(0,60),price:Math.round(N(g(r,'금액'))||0),memo:g(r,'메모').slice(0,200),ts:Date.now()};
     await put('logs',uid(),o);add++;per[cid]=(per[cid]||0)+1}
