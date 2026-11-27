@@ -123,8 +123,9 @@ textarea.csv{min-height:120px;font-size:13px;font-family:ui-monospace,monospace}
   </div>
   <div id="fuelMain">
     <div class="hero">
-      <div class="lab">평균 연비 · 가득 주유 구간 기준</div>
+      <div class="lab" id="hLab">평균 연비</div>
       <div class="read"><span class="big num" id="hEff">–</span><span class="unit">km/L</span></div>
+      <div class="note num" id="hCmp" style="margin-top:-2px"></div>
       <svg class="spark" id="spark" viewBox="0 0 300 56" preserveAspectRatio="none" aria-hidden="true"></svg>
       <div class="kpis">
         <div><small>최근 연비</small><span class="num" id="hLast">–</span></div>
@@ -325,9 +326,15 @@ function render(){
 }
 function renderFuel(car){
   const L=$('#fuelList');
-  if(!car){L.innerHTML=S.loadedCars?'':'<div class="empty">불러오는 중…</div>';['#hEff','#hLast','#hMonth','#hUnit'].forEach(s=>$(s).textContent='–');$('#spark').innerHTML='';return}
+  if(!car){L.innerHTML=S.loadedCars?'':'<div class="empty">불러오는 중…</div>';['#hEff','#hLast','#hMonth','#hUnit'].forEach(s=>$(s).textContent='–');$('#hCmp').textContent='';$('#spark').innerHTML='';return}
   const r=calc(car.id);
-  $('#hEff').textContent=r.avg?f1(r.avg):'–';
+  const cut=new Date();cut.setFullYear(cut.getFullYear()-1);const cs=cut.getFullYear()+'-'+pad(cut.getMonth()+1)+'-'+pad(cut.getDate());
+  let hs=r.seg.filter(x=>x.date>cs),lab='최근 1년 평균 연비';
+  if(hs.length<3&&r.seg.length>hs.length){hs=r.seg.slice(-5);lab=`최근 충전 ${hs.length}구간 평균 연비`}
+  const hd=hs.reduce((t,x)=>t+x.dist,0),hl=hs.reduce((t,x)=>t+x.liters,0),ha=hl?hd/hl:null;
+  $('#hLab').textContent=lab;$('#hEff').textContent=ha?f1(ha):'–';
+  const df=ha&&r.avg?Math.round((ha-r.avg)*10)/10:null;
+  $('#hCmp').textContent=df==null||hs.length===r.seg.length?'':`전체 평균 ${f1(r.avg)}보다 ${df===0?'±0.0':(df>0?'▲':'▼')+Math.abs(df).toFixed(1)}`;
   const ls=r.seg[r.seg.length-1];$('#hLast').textContent=ls?f1(ls.eff)+' km/L':'–';
   const ym=today().slice(0,7);
   $('#hMonth').textContent=n0(r.fu.filter(f=>f.date.slice(0,7)===ym).reduce((s,f)=>s+(+f.price||0),0))+'원';
