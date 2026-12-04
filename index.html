@@ -497,6 +497,10 @@ function jumpCheck(cid,odo,date,exId){const a=odoAsc(cid).filter(x=>x.id!==exId)
   const prev=a.filter(x=>x.date<=date).sort(byDateDesc)[0];if(!prev||!(odo>0))return null;
   let mg=0;for(let i=1;i<a.length;i++)mg=Math.max(mg,a[i].odo-a[i-1].odo);
   const g=odo-prev.odo;return g>Math.max(1000,mg*3)?{g,prev}:null}
+function expOdo(cid,raw,date,exId){const t=String(raw??'').replace(/[,\s]/g,'');if(!/^\d+$/.test(t))return parseFloat(t);const v=+t;if(t.length>3)return v;
+  const p=odoAsc(cid).filter(x=>x.id!==exId&&x.date<=date).sort(byDateDesc)[0];if(!p)return v;
+  const m=10**t.length;let c=p.odo-p.odo%m+v;if(c<p.odo)c+=m;return c}
+const isShort=raw=>/^\d{1,3}$/.test(String(raw??'').replace(/[,\s]/g,''));
 const JW=' 평소보다 훨씬 많이 늘었어요. 숫자를 확인해 주세요.';
 function guardSave(cid,odo,date,exId,save){const j=jumpCheck(cid,odo,date,exId);if(!j){save();return}
   confirmBox('누적거리가 맞나요?',`마지막 기록(${n0(j.prev.odo)} km)보다 ${n0(j.g)} km 늘었어요. ${n0(odo)} km로 저장할까요?`,save,'맞아요, 저장','다시 볼게요')}
@@ -506,7 +510,7 @@ function openFuel(rec){
   const f=rec||{date:today(),full:true,unit:lastF?.unit||undefined,memo:lastF?.memo||''};
   frm.innerHTML=`<h3>${rec?'주유 기록 수정':'주유 기록'}</h3>
   <div class="grid2"><div class="fl"><label for="fDate">날짜</label><input type="date" id="fDate" value="${esc(f.date)}" required></div>
-  <div class="fl"><label for="fOdo">누적 주행거리 (km)</label><input id="fOdo" inputmode="numeric" value="${f.odo??''}" placeholder="계기판 숫자" required></div></div>
+  <div class="fl"><label for="fOdo">누적 주행거리 (km)</label><input id="fOdo" inputmode="numeric" value="${f.odo??''}" placeholder="계기판 숫자 (뒷자리만 써도 돼요)" required></div></div>
   <div class="hint" id="odoHint"></div>
   <div class="tri"><div class="fl"><label for="fL">주유량 L</label><input id="fL" inputmode="decimal" value="${f.liters??''}"></div>
   <div class="fl"><label for="fU">단가 원/L</label><input id="fU" inputmode="numeric" value="${f.unit??''}"></div>
@@ -522,15 +526,15 @@ function openFuel(rec){
     if(ed.length===2){const o=['L','U','T'].find(x=>!ed.includes(x)),a=num(F.L.value),u=num(F.U.value),t=num(F.T.value);let v=null;
       if(o==='T'&&a>0&&u>0)v=Math.round(a*u);else if(o==='U'&&a>0&&t>0)v=Math.round(t/a);else if(o==='L'&&u>0&&t>0)v=Math.round(t/u*100)/100;
       if(v!=null){F[o].value=v;F[o].classList.add('auto')}}}));
-  const hint=()=>{const o=num($('#fOdo').value),dt=$('#fDate').value,h=$('#odoHint');
+  const hint=()=>{const dt=$('#fDate').value,o=expOdo(car.id,$('#fOdo').value,dt,f.id),h=$('#odoHint'),xp=isShort($('#fOdo').value)&&o>0?`→ ${n0(o)} km · `:'';
     const prev=logsOf(car.id,'fuel').filter(x=>x.id!==f.id&&x.date<=dt).sort(byDateDesc)[0];
-    if(!o||!prev){h.textContent=prev?`지난 주유: ${n0(prev.odo)} km (${prev.date})`:'';h.className='hint';return}
-    const g=o-prev.odo,j=jumpCheck(car.id,o,dt,f.id);h.textContent=g>=0?`지난 주유 이후 +${n0(g)} km`+(j?' ·'+JW:''):`지난 주유(${n0(prev.odo)} km)보다 작아요. 숫자를 확인해 주세요.`;h.className='hint'+(g<0||j?' warn':'')};
+    if(!o||!prev){h.textContent=prev?`지난 주유: ${n0(prev.odo)} km (${prev.date})`:xp?`→ ${n0(o)} km`:'';h.className='hint';return}
+    const g=o-prev.odo,j=jumpCheck(car.id,o,dt,f.id);h.textContent=xp+(g>=0?`지난 주유 이후 +${n0(g)} km`+(j?' ·'+JW:''):`지난 주유(${n0(prev.odo)} km)보다 작아요. 숫자를 확인해 주세요.`);h.className='hint'+(g<0||j?' warn':'')};
   $('#fOdo').addEventListener('input',hint);$('#fDate').addEventListener('change',hint);hint();
   $('#fCancel').onclick=()=>dlg.close();
   if(rec)$('#fDel').onclick=()=>confirmBox('이 주유 기록을 지울까요?',`${rec.date} · ${n0(rec.odo)} km`,()=>{del('logs',rec.id);dlg.close();toast('지웠어요')});
   frm.onsubmit=e=>{e.preventDefault();
-    const odo=num($('#fOdo').value),L=num(F.L.value),U=num(F.U.value),T=num(F.T.value);
+    const odo=expOdo(car.id,$('#fOdo').value,$('#fDate').value||today(),f.id),L=num(F.L.value),U=num(F.U.value),T=num(F.T.value);
     if(!(odo>0)){toast('누적 주행거리를 넣어 주세요');return}
     if(!(L>0)||!(T>0)){toast('주유량·단가·금액 중 두 칸을 넣어 주세요');return}
     const o={car:car.id,type:'fuel',date:$('#fDate').value||today(),odo:Math.round(odo),liters:Math.round(L*100)/100,unit:U>0?Math.round(U):Math.round(T/L),price:Math.round(T),full:$('#fFull').checked,missed:$('#fMiss').checked,memo:$('#fMemo').value.trim().slice(0,200),ts:rec?.ts||Date.now()};
@@ -542,19 +546,19 @@ function openTrip(rec){
   const t=rec||{date:today()};
   frm.innerHTML=`<h3>${rec?'주행 기록 수정':'주행 기록'}</h3>
   <div class="grid2"><div class="fl"><label for="tDate">날짜</label><input type="date" id="tDate" value="${esc(t.date)}"></div>
-  <div class="fl"><label for="tOdo">누적 주행거리 (km)</label><input id="tOdo" inputmode="numeric" value="${t.odo??''}" placeholder="계기판 숫자"></div></div>
+  <div class="fl"><label for="tOdo">누적 주행거리 (km)</label><input id="tOdo" inputmode="numeric" value="${t.odo??''}" placeholder="계기판 숫자 (뒷자리만 써도 돼요)"></div></div>
   <div class="hint" id="tHint"></div>
   <div class="fl"><label for="tMemo">메모</label><input id="tMemo" value="${esc(t.memo||'')}"><div class="chips">${['출근','퇴근','출퇴근','주말'].map(i=>`<button type="button" data-tm="${i}">${i}</button>`).join('')}</div></div>
   <div class="acts">${rec?'<button type="button" class="danger" id="tDel">삭제</button>':''}<button type="button" id="tCancel">취소</button><button type="submit" class="pri">저장</button></div>`;
   frm.querySelectorAll('[data-tm]').forEach(b=>b.onclick=()=>{$('#tMemo').value=b.dataset.tm});
-  const hint=()=>{const o=parseFloat($('#tOdo').value.replace(/,/g,'')),h=$('#tHint');
+  const hint=()=>{const o=expOdo(car.id,$('#tOdo').value,$('#tDate').value,t.id),h=$('#tHint'),xp=isShort($('#tOdo').value)&&o>0?`→ ${n0(o)} km · `:'';
     const prev=odoAsc(car.id).filter(x=>x.id!==t.id&&x.date<=$('#tDate').value).sort(byDateDesc)[0];
     if(!prev){h.textContent='';return}if(!o){h.textContent=`마지막 기록: ${n0(prev.odo)} km (${prev.date})`;h.className='hint';return}
-    const g=o-prev.odo,j=jumpCheck(car.id,o,$('#tDate').value,t.id);h.textContent=g>=0?`마지막 기록 이후 +${n0(g)} km`+(j?' ·'+JW:''):`마지막 기록(${n0(prev.odo)} km)보다 작아요. 숫자를 확인해 주세요.`;h.className='hint'+(g<0||j?' warn':'')};
+    const g=o-prev.odo,j=jumpCheck(car.id,o,$('#tDate').value,t.id);h.textContent=xp+(g>=0?`마지막 기록 이후 +${n0(g)} km`+(j?' ·'+JW:''):`마지막 기록(${n0(prev.odo)} km)보다 작아요. 숫자를 확인해 주세요.`);h.className='hint'+(g<0||j?' warn':'')};
   $('#tOdo').addEventListener('input',hint);$('#tDate').addEventListener('change',hint);hint();
   $('#tCancel').onclick=()=>dlg.close();
   if(rec)$('#tDel').onclick=()=>confirmBox('이 주행 기록을 지울까요?',`${rec.date} · ${n0(rec.odo)} km`,()=>{del('logs',rec.id);dlg.close();toast('지웠어요')});
-  frm.onsubmit=e=>{e.preventDefault();const odo=parseFloat($('#tOdo').value.replace(/,/g,''));
+  frm.onsubmit=e=>{e.preventDefault();const odo=expOdo(car.id,$('#tOdo').value,$('#tDate').value||today(),t.id);
     if(!(odo>0)){toast('누적 주행거리를 넣어 주세요');return}
     const o={car:car.id,type:'trip',date:$('#tDate').value||today(),odo:Math.round(odo),memo:$('#tMemo').value.trim().slice(0,200),ts:rec?.ts||Date.now()};
     guardSave(car.id,o.odo,o.date,t.id,()=>{put('logs',rec?rec.id:uid(),o);dlg.close();toast('저장했어요')})};
